@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hollow Primate — patched index builder</title>
+<style>
+body{font:16px system-ui;background:#080d12;color:#eaf7ef;max-width:680px;margin:12vh auto;padding:24px}
+button{background:#ffb02e;border:0;border-radius:8px;padding:14px 20px;font-weight:800;font-size:17px;cursor:pointer}
+p{line-height:1.55;color:#c6d6ce}
+</style>
+</head>
+<body>
+<h1>Hollow Primate — Speed Boost</h1>
+<p>Press the button to fetch your current game index and generate a patched <b>index.html</b> with a temporary 35% speed boost (4 seconds, 12-second cooldown). This builder is not the game file itself.</p>
+<button id="download">Build and download patched index.html</button>
+<p id="status" aria-live="polite"></p>
+<script>
+const sourceURL = 'https://raw.githubusercontent.com/avr044/Hollow-Primates/main/index.html';
+const status = document.getElementById('status');
+
+document.getElementById('download').addEventListener('click', async () => {
+  const button = document.getElementById('download');
+  button.disabled = true;
+  status.textContent = 'Fetching the original game…';
+  try {
+    const response = await fetch(sourceURL, {cache:'no-store'});
+    if (!response.ok) throw new Error('GitHub returned ' + response.status);
+    let code = await response.text();
+
+    const replacements = [
+      ['</style>', `
+#boost{position:fixed;right:140px;bottom:35px;z-index:20;background:#ffb02e;color:#080808;font-weight:900;border-radius:30px;box-shadow:0 0 18px #ffb02e88;touch-action:none}
+#boost:disabled{opacity:.5}
+</style>`],
+      ['<button id="jump" hidden>JUMP</button>', '<button id="jump" hidden>JUMP</button>\\n<button id="boost" hidden>⚡ BOOST</button>'],
+      ['const $ = id => document.getElementById(id);', `const $ = id => document.getElementById(id);
+let boostTime = 0, boostCooldown = 0;
+function activateBoost(){
+  if (!playing || boostCooldown > 0) return;
+  boostTime = 4;
+  boostCooldown = 12;
+  $('boost').textContent = '⚡ BOOST!';
+}
+$('boost').addEventListener('pointerdown', e => {
+  e.preventDefault();
+  activateBoost();
+});`],
+      ['const pace = mods.speed ? 8 : 4;', 'const pace = (mods.speed ? 8 : 4) * (boostTime > 0 ? 1.35 : 1);'],
+      ['vel.copy(v.multiplyScalar(sp.mult)).clampLength(0, sp.max);', 'const boost = boostTime > 0 ? 1.35 : 1;\\n    vel.copy(v.multiplyScalar(sp.mult * boost)).clampLength(0, sp.max * boost);'],
+      ['multiplyScalar(mods.speed ? VR_SUPER.fly : VR_SPEED.fly);', 'multiplyScalar((mods.speed ? VR_SUPER.fly : VR_SPEED.fly) * (boostTime > 0 ? 1.35 : 1));'],
+      ['const vr = renderer.xr.isPresenting;', `boostTime = Math.max(0, boostTime - dt);
+  boostCooldown = Math.max(0, boostCooldown - dt);
+  $('boost').hidden = !playing || vr;
+  $('boost').disabled = boostCooldown > 0;
+  if (boostCooldown > 0 && boostTime <= 0) $('boost').textContent = '⚡ ' + Math.ceil(boostCooldown) + 's';
+  else if (boostTime <= 0) $('boost').textContent = '⚡ BOOST';
+  const vr = renderer.xr.isPresenting;`]
+    ];
+
+    for (const [needle, replacement] of replacements) {
+      if (!code.includes(needle)) throw new Error('Could not find expected source section: ' + needle.slice(0,70));
+      code = code.replace(needle, replacement);
+    }
+
+    const blob = new Blob([code], {type:'text/html;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'index.html';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    status.textContent = 'Done — your patched index.html has been downloaded. Upload that downloaded file to your GitHub repository.';
+  } catch (error) {
+    status.textContent = 'Could not build the file: ' + error.message + '. Make sure you are online and try again.';
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
